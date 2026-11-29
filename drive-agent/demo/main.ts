@@ -59,8 +59,8 @@ const CANDIDATES: PickerItem[] = [
     label2: '250 g',
     details: ['250 g', '6,10 €'],
     promo: null,
-    explain: '',
-    state: 'out',
+    explain: '250 g par produit : 1 produit.',
+    state: 'ok',
     // Une photo qui répond 404 : la fiche reste en texte, sans icône d'image cassée.
     photo: photo(9999),
   },
@@ -83,7 +83,7 @@ const MANY: PickerItem[] = Array.from({ length: 60 }, (_unused, index) => ({
   details: [`${150 + index} g`, '1,90 €', '12,60 € / kg'],
   promo: null,
   explain: `${150 + index} g par produit : 1 produit.`,
-  state: index === 20 ? 'out' : 'ok',
+  state: index === 20 ? 'refused' : 'ok',
   photo: photo(2001 + index),
 }))
 

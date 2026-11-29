@@ -905,7 +905,6 @@ export const S = {
     notUsualNamed: (product: string) => `Pas mon habituel : ${product}`,
     refused: 'Ne plus proposer',
     refusedHint: 'Déjà écarté de tes choix.',
-    outHint: 'Plus en stock.',
     promo: (price: string) => `En promotion : ${price}`,
     unknownContent: 'Contenu inconnu : tu choisiras la quantité.',
     noLabel: (id: string) => `Produit ${id}`,
