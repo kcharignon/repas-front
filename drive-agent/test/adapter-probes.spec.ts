@@ -261,3 +261,11 @@ describe('exploreSearchVariants : sonder les variantes qui n’ont pas été ess
     expect(site.calls).toEqual([])
   })
 })
+
+describe('l’étiquette de stock de Leclerc est une mesure (DRV-772)', () => {
+  it('l’adaptateur le dit : le choix ne propose plus un produit en rupture', () => {
+    const { adapter } = shop(() => GOOD)
+
+    expect(adapter.stockIsMeasured).toBe(true)
+  })
+})

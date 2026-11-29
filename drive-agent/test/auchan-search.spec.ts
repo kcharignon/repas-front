@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { AuchanAdapter, PACING } from '../src/auchan'
+import type { RetailerAdapter } from '../src/leclerc'
 import { RetailerError } from '../src/retailers'
 import { auchanFixture, auchanSite, showPage, type AuchanReply } from './auchan-helpers'
 
@@ -1048,5 +1049,14 @@ ${offers.map(([offer, seller]) => tag(id, offer, seller) + tag(id, offer, seller
 
     for (const secret of [ONLINE, ...OFFERS, 'Thé glacé', 'ice tea'])
       expect(facts).not.toContain(secret)
+  })
+})
+
+describe('l’étiquette de stock d’Auchan n’est pas une mesure (DRV-772)', () => {
+  it('l’adaptateur ne le dit pas : un produit « pas clairement disponible » reste proposé, le panier tranche', () => {
+    const { adapter } = shop(html(''))
+    const asAdapter: RetailerAdapter = adapter
+
+    expect(asAdapter.stockIsMeasured).toBeUndefined()
   })
 })
