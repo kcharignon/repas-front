@@ -260,7 +260,7 @@ describe('un nouvel ingrédient', () => {
     expect(first?.textContent).not.toContain('demandé')
   })
 
-  it('pas de ligne « En promotion » pour une promotion à zéro, et « Plus en stock. » sans nombre de produits (DRV-644)', async () => {
+  it('pas de ligne « En promotion » pour une promotion à zéro (DRV-644)', async () => {
     const shelf = {
       ...SHELF,
       '2000001': { ...SHELF['2000001'], promo: 0 },
@@ -269,12 +269,9 @@ describe('un nouvel ingrédient', () => {
 
     await test.start()
 
-    const [first, , out] = rows(test.user.views[0]?.zone ?? document.createElement('div'))
+    const [first] = rows(test.user.views[0]?.zone ?? document.createElement('div'))
     expect(first?.textContent).not.toContain('En promotion')
     expect(first?.textContent).toContain('500 g par produit : 2 produits.')
-    expect(out?.textContent).toContain('Plus en stock.')
-    expect(out?.textContent).not.toContain('À mettre au panier')
-    expect(out?.textContent).not.toContain('par produit')
   })
 
   describe('la taille ne s’affiche qu’une fois par produit (DRV-626)', () => {
@@ -648,68 +645,26 @@ describe('les produits refusés et indisponibles', () => {
     )
   })
 
-  it('un produit « Plus en stock » se choisit : le bouton est actif et la fiche reste honnête (DRV-635)', async () => {
-    const test = run(pepper(), [
-      (view) => {
-        const card = [...view.zone.querySelectorAll('li')].find((item) =>
-          item.textContent.includes('Poivre en grains'),
-        )
-        const button = buttonOf(view.zone, 'Poivre en grains')
-        expect(button.disabled).toBe(false)
-        expect(button.textContent).toBe('Choisir')
-        expect(card?.textContent).toContain('Plus en stock.')
-        return { kind: 'skip' }
-      },
-    ])
-
-    await test.start()
-
-    expect(test.adapter.writes).toEqual([])
-  })
-
-  it('un produit « Plus en stock » que le panier accepte est au panier, comme un autre (le panier tranche)', async () => {
-    const test = run(pepper(), [(view) => choose(view.zone, 'Poivre en grains')])
-
-    await test.start()
-
-    expect(test.adapter.writes).toEqual([{ id: '2000003', quantity: 4 }])
-    expect(lineOf(test.sent[0])).toMatchObject({ outcome: 'CHOSEN', product: { id: '2000003' } })
-  })
-
-  it('un produit « Plus en stock » que le panier refuse : le choix est enregistré (ligne CHOSEN), le passage continue, la fin dit pourquoi (DRV-644)', async () => {
-    const shelf = { ...SHELF, '2000003': { ...SHELF['2000003'], obtained: () => 0 } }
-    const test = run(pepper(), [(view) => choose(view.zone, 'Poivre en grains')], { shelf })
+  it('un produit disponible que le panier refuse : le choix est enregistré (ligne CHOSEN), le passage continue, la fin dit pourquoi (DRV-644)', async () => {
+    const shelf = { ...SHELF, '2000001': { ...SHELF['2000001'], obtained: () => 0 } }
+    const test = run(pepper(), [(view) => choose(view.zone, 'Poivre noir')], { shelf })
 
     await test.start()
 
     // Une seule liste montrée : ni bandeau, ni retour à la liste ; le panier n'a rien pris, mais le choix part comme un choix ordinaire
     expect(test.user.views).toHaveLength(1)
-    expect(test.adapter.writes).toEqual([{ id: '2000003', quantity: 4 }])
+    expect(test.adapter.writes).toEqual([{ id: '2000001', quantity: 2 }])
     expect(lineOf(test.sent[0])).toEqual({
       ingredientSlug: 'poivre',
       outcome: 'CHOSEN',
-      product: expect.objectContaining({ id: '2000003', label: 'Poivre en grains de test' }),
-      quantity: 4,
+      product: expect.objectContaining({ id: '2000001', label: 'Poivre noir moulu de test 500 g' }),
+      quantity: 2,
       placement: 'PRIMARY',
       // DRV-746 : le résultat dit que rien n'est au panier (Repas ne coche pas la ligne)
       notInCart: true,
     })
     expect(test.screens.propsOf('end')[0]?.unreached).toEqual([
-      { label: 'Poivre en grains de test', reason: 'OUT_OF_STOCK' },
-    ])
-  })
-
-  it('une fiche « Bientôt disponible » que le panier refuse : la raison est dite avec les mots de Leclerc', async () => {
-    const shelf = {
-      ...SHELF,
-      '2000003': { ...SHELF['2000003'], obtained: () => 0, comingSoon: true },
-    }
-    const test = run(pepper(), [(view) => choose(view.zone, 'Poivre en grains')], { shelf })
-
-    await test.start()
-
-    expect(test.screens.propsOf('end')[0]?.unreached).toEqual([
-      { label: 'Poivre en grains de test', reason: 'COMING_SOON' },
+      { label: 'Poivre noir moulu de test', reason: 'CART_REFUSED' },
     ])
   })
 
@@ -1429,7 +1384,7 @@ describe('les erreurs du site', () => {
           expect(view.zone.querySelector('[role="alert"]')?.textContent).toContain(
             'Le site ne répond pas',
           )
-          expect(rows(view.zone)).toHaveLength(4)
+          expect(rows(view.zone)).toHaveLength(3)
           expect(view.zone.querySelector('input')?.disabled).toBe(false)
           return { kind: 'skip' }
         },
@@ -2004,7 +1959,6 @@ describe('les photos des produits', () => {
     expect(rows(zone).map((row) => row.querySelector('img')?.getAttribute('src') ?? null)).toEqual([
       PHOTO('2000001'),
       null,
-      PHOTO('2000003'),
       PHOTO('2000004'),
     ])
     expect(rows(zone)[0]?.querySelector('img')?.getAttribute('alt')).toBe(
@@ -3471,7 +3425,7 @@ describe('la contenance du produit dans l’unité de la liste (DRV-652)', () =>
       needed: cheddar().needed!,
     }
     const test = run(line, [(view) => choose(view.zone, 'Fromage Cheddar')], {
-      shelf: { ...SLICE_SHELF, '3000001': { ...SLICES, ...OUT_OF_STOCK } },
+      shelf: { ...SLICE_SHELF, '3000001': { ...SLICES, obtained: () => 0 } },
       found: FOUND_SLICES,
       packSize: answering(1),
     })
@@ -3741,5 +3695,273 @@ describe('trier les produits proposés', () => {
       { shelf: BUTTER_SHELF, found: BUTTER_FOUND },
     )
     await second.start()
+  })
+})
+
+describe('un produit que le site dit en rupture n’est plus proposé (DRV-772)', () => {
+  const GRAMS = { quantity: 800, unitSymbol: 'g', dimension: 'WEIGHT', baseFactor: 1 } as const
+  const sauce = (extra: Partial<PlanLine> = {}): PlanLine => ({
+    ...fresh('sauce'),
+    needed: GRAMS,
+    ...extra,
+  })
+  const mixed: Record<string, ShelfItem> = {
+    '5000001': { label: 'Sauce tomate disponible', content: { value: 400, unit: 'g' } },
+    '5000002': { label: 'Sauce tomate stock nul', content: { value: 400, unit: 'g' }, stock: 0 },
+    '5000003': {
+      label: 'Sauce tomate bientôt disponible',
+      content: { value: 400, unit: 'g' },
+      comingSoon: true,
+    },
+    '5000004': { label: 'Sauce basilic disponible', content: { value: 400, unit: 'g' } },
+    '5000005': {
+      label: 'Sauce basilic les deux',
+      content: { value: 400, unit: 'g' },
+      stock: 0,
+      comingSoon: true,
+    },
+  }
+  const found = { sauce: Object.keys(mixed) }
+  const statusOf = (zone: HTMLElement) => zone.querySelector('[role="status"]')?.textContent ?? ''
+  const names = (zone: HTMLElement) => rows(zone).map(nameOf)
+
+  it('stock nul, « Bientôt disponible » ou les deux : ces produits ne sont pas dans la liste, les autres gardent leur ordre', async () => {
+    const test = run(
+      sauce(),
+      [
+        (view) => {
+          expect(names(view.zone)).toEqual(['Sauce tomate disponible', 'Sauce basilic disponible'])
+          expect(view.zone.textContent).not.toContain('Plus en stock')
+          expect(statusOf(view.zone)).toBe('Résultats pour « sauce »')
+          return { kind: 'skip' }
+        },
+      ],
+      { shelf: mixed, found },
+    )
+
+    await test.start()
+
+    expect(test.user.views).toHaveLength(1)
+    expect(test.adapter.calls).toEqual(['find sauce'])
+  })
+
+  it('le choix d’un produit disponible part comme avant, sans aucune clé de plus dans le résultat', async () => {
+    const test = run(sauce(), [(view) => choose(view.zone, 'Sauce basilic disponible')], {
+      shelf: mixed,
+      found,
+    })
+
+    await test.start()
+
+    expect(test.adapter.writes).toEqual([{ id: '5000004', quantity: 2 }])
+    expect(Object.keys(lineOf(test.sent[0], 'sauce') ?? {}).sort()).toEqual([
+      'ingredientSlug',
+      'outcome',
+      'placement',
+      'product',
+      'quantity',
+    ])
+    expect(expectConform(test.sent[0])).toMatchObject({ outcome: 'completed' })
+  })
+
+  it('les produits en rupture ne comptent pas dans la rangée des rayons : « Tous » et chaque rayon ne comptent que ce qui se choisit', async () => {
+    const FRESH = 41
+    const CANNED = 7
+    const aisled: Record<string, ShelfItem> = {
+      '5100001': { label: 'Tomates A', aisle: FRESH, family: 410 },
+      '5100002': { label: 'Tomates B absentes', aisle: FRESH, family: 410, stock: 0 },
+      '5100003': { label: 'Tomates C bientôt', aisle: FRESH, family: 410, comingSoon: true },
+      '5100004': { label: 'Conserve A', aisle: CANNED, family: 71 },
+      '5100005': { label: 'Conserve B', aisle: CANNED, family: 71 },
+      '5100006': { label: 'Conserve C absente', aisle: CANNED, family: 71, stock: 0 },
+    }
+    let row: (string | null)[] = []
+    let onlyFresh: string[] = []
+    const test = run(
+      sauce({ searchQuery: 'tomate' }),
+      [
+        (view) => {
+          row = [...view.zone.querySelectorAll('.aisles button')].map((chip) => chip.textContent)
+          chipOf(view.zone, 'Fruits et légumes').click()
+          onlyFresh = names(view.zone)
+          return { kind: 'skip' }
+        },
+      ],
+      {
+        shelf: aisled,
+        found: { tomate: Object.keys(aisled) },
+        aisleLabels: { [FRESH]: 'Fruits et légumes', [CANNED]: 'Conserves' },
+      },
+    )
+
+    await test.start()
+
+    expect(row).toEqual(['Tous (3)', 'Conserves (2)', 'Fruits et légumes (1)'])
+    expect(onlyFresh).toEqual(['Tomates A'])
+  })
+
+  it('un rayon du site : les produits en rupture de sa réponse filtrée ne sont pas non plus proposés', async () => {
+    const aisled: Record<string, ShelfItem> = {
+      '5200001': { label: 'Tomates A', aisle: 41, family: 410 },
+      '5200002': { label: 'Tomates B absentes', aisle: 41, family: 410, stock: 0 },
+      '5200003': { label: 'Tomates C', aisle: 41, family: 410 },
+      '5200004': { label: 'Sauce D', aisle: 7, family: 71 },
+    }
+    const SITE = [
+      { key: '4-1', label: 'Epicerie salée', count: 1, children: [] },
+      { key: '4-2', label: 'Fruits Légumes', count: 3, children: [] },
+    ]
+    let fresh: string[] = []
+    const test = run(
+      sauce({ searchQuery: 'tomate' }),
+      [
+        async (view) => {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          chipOf(view.zone, 'Fruits Légumes').click()
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          fresh = names(view.zone)
+          return { kind: 'skip' }
+        },
+      ],
+      {
+        shelf: aisled,
+        found: { tomate: Object.keys(aisled) },
+        siteValid: true,
+        siteAisles: SITE,
+        filtered: { '4-2': ['5200001', '5200002', '5200003'] },
+      },
+    )
+
+    await test.start()
+
+    expect(fresh).toEqual(['Tomates A', 'Tomates C'])
+  })
+
+  it('la recherche relancée dans l’écran ne rend pas non plus les produits en rupture', async () => {
+    const test = run(
+      sauce(),
+      [
+        async (view) => {
+          search(view, 'sauce')
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          expect(names(view.zone)).toEqual(['Sauce tomate disponible', 'Sauce basilic disponible'])
+          return { kind: 'skip' }
+        },
+      ],
+      { shelf: mixed, found },
+    )
+
+    await test.start()
+  })
+
+  describe('rien de disponible pour un article', () => {
+    const allOut: Record<string, ShelfItem> = {
+      '5300001': { label: 'Sirop absent', stock: 0 },
+      '5300002': { label: 'Sirop bientôt', comingSoon: true },
+    }
+    const other: Record<string, ShelfItem> = { '5300009': { label: 'Sirop de menthe disponible' } }
+
+    it('le texte d’une recherche sans résultat s’affiche, la recherche est préremplie, aucun compteur, aucune fiche', async () => {
+      const test = run(
+        fresh('sirop'),
+        [
+          (view) => {
+            expect(rows(view.zone)).toHaveLength(0)
+            expect(statusOf(view.zone)).toBe(
+              'Aucun produit trouvé pour « sirop ». Essaie un autre mot.',
+            )
+            expect(view.zone.querySelector<HTMLInputElement>('#chercher')?.value).toBe('sirop')
+            expect(view.zone.textContent).not.toMatch(/indisponible|Plus en stock|rupture/)
+            expect(view.zone.querySelectorAll('.aisles button')).toHaveLength(0)
+            return { kind: 'skip' }
+          },
+        ],
+        { shelf: allOut, found: { sirop: Object.keys(allOut) } },
+      )
+
+      await test.start()
+
+      expect(lineOf(test.sent[0], 'sirop')).toEqual({
+        ingredientSlug: 'sirop',
+        outcome: 'SKIPPED',
+      })
+      expect(test.adapter.writes).toEqual([])
+    })
+
+    it('l’article peut être cherché autrement : un autre mot trouve un produit disponible', async () => {
+      const test = run(
+        fresh('sirop'),
+        [
+          async (view) => {
+            search(view, 'menthe')
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            expect(names(view.zone)).toEqual(['Sirop de menthe disponible'])
+            choose(view.zone, 'Sirop de menthe')
+          },
+        ],
+        {
+          shelf: { ...allOut, ...other },
+          found: { sirop: Object.keys(allOut), menthe: ['5300009', ...Object.keys(allOut)] },
+        },
+      )
+
+      await test.start()
+
+      expect(lineOf(test.sent[0], 'sirop')).toMatchObject({
+        outcome: 'CHOSEN',
+        product: { id: '5300009' },
+      })
+    })
+
+    it('une forme dérivée de la recherche est essayée quand le nom ne rend que des ruptures', async () => {
+      const egg: PlanLine = { ...fresh('oeuf'), name: 'Œuf', searchQuery: 'œuf' }
+      const test = run(
+        egg,
+        [
+          (view) => {
+            expect(names(view.zone)).toEqual(['Oeufs frais disponibles'])
+            expect(statusOf(view.zone)).toBe('Résultats pour « oeuf » (rien trouvé pour « œuf »)')
+            return { kind: 'skip' }
+          },
+        ],
+        {
+          shelf: {
+            '5400001': { label: 'Œufs absents', stock: 0 },
+            '5400002': { label: 'Oeufs frais disponibles' },
+          },
+          found: { œuf: ['5400001'], oeuf: ['5400002'] },
+        },
+      )
+
+      await test.start()
+
+      expect(test.adapter.calls).toEqual(['find œuf', 'find oeuf'])
+    })
+  })
+
+  describe('défense en profondeur', () => {
+    it('un message qui impose un produit en rupture est refusé comme un produit inconnu : rien n’est écrit, la liste revient', async () => {
+      const test = run(
+        sauce(),
+        [
+          (view) => view.conclude({ type: 'choose', id: '5000002', placement: 'PRIMARY' }),
+          (view) => {
+            expect(view.zone.textContent).toContain('Choisis-en un autre')
+            expect(names(view.zone)).toEqual([
+              'Sauce tomate disponible',
+              'Sauce basilic disponible',
+            ])
+            return { kind: 'skip' }
+          },
+        ],
+        { shelf: mixed, found },
+      )
+
+      await test.start()
+
+      expect(test.user.views).toHaveLength(2)
+      expect(test.adapter.writes).toEqual([])
+      expect(lineOf(test.sent[0], 'sauce')).toEqual({ ingredientSlug: 'sauce', outcome: 'SKIPPED' })
+    })
   })
 })

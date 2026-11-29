@@ -243,16 +243,16 @@ describe('le bloc « Trier »', () => {
     expect(chosen).toEqual(['3'])
   })
 
-  it('un produit refusé ou en rupture est trié comme les autres, sans changer d’état', () => {
+  it('un produit refusé est trié comme les autres, sans changer d’état', () => {
     const { zone } = mount([
       item('1', 'Beurre cher', 500),
       item('2', 'Beurre refusé', 100, null, { state: 'refused' }),
-      item('3', 'Beurre absent', 200, null, { state: 'out' }),
+      item('3', 'Beurre moyen', 200),
     ])
 
     buttonOf(zone, 'Prix').click()
 
-    expect(names(zone)).toEqual(['Beurre refusé', 'Beurre absent', 'Beurre cher'])
+    expect(names(zone)).toEqual(['Beurre refusé', 'Beurre moyen', 'Beurre cher'])
     expect(zone.querySelectorAll('li.candidate.off')).toHaveLength(1)
     expect(zone.querySelector('li.candidate.off .name')?.textContent).toBe('Beurre refusé')
   })

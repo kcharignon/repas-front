@@ -9,9 +9,11 @@ import type { FakeLeclerc } from '../fake-leclerc/server'
 
 const ONE = { quantity: 1, unitSymbol: 'boîte', dimension: 'PACKAGE', baseFactor: 1 } as const
 const GRAMS = { quantity: 900, unitSymbol: 'g', dimension: 'WEIGHT', baseFactor: 1 } as const
-/** Céréales fourrées P'tit Fermier (stock nul) : le produit habituel qui n'est plus disponible. */
+/** Céréales fourrées P'tit Fermier (stock nul) : le produit habituel qui n'est plus disponible (jamais proposé dans le choix, DRV-772). */
 const CEREALS = 1000033
-const CEREALS_LABEL = "Céréales fourrées P'tit Fermier Chocolat noisette 450 g"
+/** Gâteaux C'est Nous Pépites (en stock) : un produit habituel que le panier refuse (`refuseCart`), donc écarté par la phase A, mais proposé dans le choix. */
+const CAKES = 1000034
+const CAKES_LABEL = "Gâteaux C'est Nous Pépites 300 g"
 
 /** Les mots cherchés, dans l'ordre des requêtes du faux site (hors validation du filtre du site, en tâche de fond). */
 const searches = (fake: FakeLeclerc): string[] =>
@@ -139,40 +141,45 @@ test.describe('un produit habituel devenu indisponible : la recherche du plan, p
     fake,
     agentCode,
   }) => {
-    // Given : « Céréale coussin » est notre mot ; sur le drive, c'est « céréales fourrées » (recherche mémorisée)
-    fake.setBehavior({ availability: 'real-out' })
+    // Given : « Gâteau coussin » est notre mot ; sur le drive, c'est « gâteaux pépites » (recherche mémorisée)
+    fake.setBehavior({ refuseCart: [CAKES] })
     await openWithFragment(
       page,
       fake,
       agentCode,
       planOf([
-        known('cereale-coussin', 'Céréale coussin', [product(CEREALS, 2)], {
-          searchQuery: 'céréales fourrées',
+        known('gateau-coussin', 'Gâteau coussin', [product(CAKES, 2)], {
+          searchQuery: 'gâteaux pépites',
           needed: GRAMS,
         }),
       ]),
     )
 
     // When
-    await expect(page.getByText('Ces produits ne sont plus disponibles')).toBeVisible()
+    await expect(
+      page.getByText(
+        "Leclerc n’a pas pu mettre « Gâteaux C'est Nous Pépites 300 g » au panier. Choisis-en un autre.",
+        { exact: true },
+      ),
+    ).toBeVisible()
 
     // Then : le besoin garde le nom de l'ingrédient, le champ la recherche réellement utilisée
     await expect(page.getByText('Il te faut : 900 g.')).toBeVisible()
-    await expect(page.locator('.head strong')).toHaveText('Céréale coussin')
-    await expect(page.getByLabel('Chercher autre chose')).toHaveValue('céréales fourrées')
+    await expect(page.locator('.head strong')).toHaveText('Gâteau coussin')
+    await expect(page.getByLabel('Chercher autre chose')).toHaveValue('gâteaux pépites')
     await expect(
-      page.getByText('Résultats pour « céréales fourrées »', { exact: true }),
+      page.getByText('Résultats pour « gâteaux pépites »', { exact: true }),
     ).toBeVisible()
     // le libellé en phase A (le produit habituel), puis la recherche mémorisée ; ni le nom ni rien d'autre
-    expect(searches(fake)).toEqual([CEREALS_LABEL, 'céréales fourrées'])
+    expect(searches(fake)).toEqual([CAKES_LABEL, 'gâteaux pépites'])
 
     // And : choisi dans cette liste, rien de nouveau à mémoriser
     await page
       .getByRole('listitem')
-      .filter({ hasText: 'Céréales fourrées' })
+      .filter({ hasText: 'Pépites' })
       .getByRole('button', { name: 'Choisir' })
       .click()
-    // Le panier refuse ce produit (vraie rupture) : le choix est enregistré quand même, et la fin le dit (DRV-644)
+    // Le panier refuse ce produit (le panier le refuse) : le choix est enregistré quand même, et la fin le dit (DRV-644)
     await page.getByRole('button', { name: 'Revenir à ma liste dans Repas' }).click()
     await returnsToRepas(page, fake)
     expect(Object.keys(await chosenLine(page, fake))).not.toContain('searchQuery')
@@ -185,13 +192,13 @@ test.describe('un produit habituel devenu indisponible : la recherche du plan, p
     agentCode,
   }) => {
     // Given : la recherche mémorisée « zzqxkw » ne trouve plus rien sur le site
-    fake.setBehavior({ availability: 'real-out' })
+    fake.setBehavior({ refuseCart: [CAKES] })
     await openWithFragment(
       page,
       fake,
       agentCode,
       planOf([
-        known('cereale-coussin', 'Céréale coussin', [product(CEREALS, 2)], {
+        known('gateau-coussin', 'Gâteau coussin', [product(CAKES, 2)], {
           searchQuery: 'zzqxkw',
           needed: GRAMS,
         }),
@@ -200,26 +207,26 @@ test.describe('un produit habituel devenu indisponible : la recherche du plan, p
 
     // When
     await expect(
-      page.getByText(`Résultats pour « ${CEREALS_LABEL} » (rien trouvé pour « zzqxkw »)`),
+      page.getByText(`Résultats pour « ${CAKES_LABEL} » (rien trouvé pour « zzqxkw »)`),
     ).toBeVisible()
 
     // Then : le libellé (phase A), la recherche mémorisée et sa forme, puis le libellé du produit mémorisé
-    await expect(page.getByLabel('Chercher autre chose')).toHaveValue(CEREALS_LABEL)
-    expect(searches(fake)).toEqual([CEREALS_LABEL, 'zzqxkw', 'zzqxkws', CEREALS_LABEL])
+    await expect(page.getByLabel('Chercher autre chose')).toHaveValue(CAKES_LABEL)
+    expect(searches(fake)).toEqual([CAKES_LABEL, 'zzqxkw', 'zzqxkws', CAKES_LABEL])
 
     // And : le produit choisi dans cette liste rend le libellé comme nouvelle recherche
     await page
       .getByRole('listitem')
-      .filter({ hasText: 'Céréales fourrées' })
+      .filter({ hasText: 'Pépites' })
       .getByRole('button', { name: 'Choisir' })
       .click()
-    // Le panier refuse ce produit (vraie rupture) : le choix est enregistré quand même, et la fin le dit (DRV-644)
+    // Le panier refuse ce produit (le panier le refuse) : le choix est enregistré quand même, et la fin le dit (DRV-644)
     await page.getByRole('button', { name: 'Revenir à ma liste dans Repas' }).click()
     await returnsToRepas(page, fake)
     expect(await chosenLine(page, fake)).toMatchObject({
       outcome: 'CHOSEN',
       placement: 'PRIMARY',
-      searchQuery: CEREALS_LABEL,
+      searchQuery: CAKES_LABEL,
     })
   })
 
@@ -228,24 +235,24 @@ test.describe('un produit habituel devenu indisponible : la recherche du plan, p
     fake,
     agentCode,
   }) => {
-    // Given : un produit mémorisé que le faux site n'a pas du tout ; l'ingrédient s'appelle « Céréales »
-    const gone = { ...product(CEREALS, 1), label: 'Raviolis frais maison 400 g' }
+    // Given : un produit mémorisé que le faux site n'a pas du tout ; l'ingrédient s'appelle « Gâteaux »
+    const gone = { ...product(CAKES, 1), label: 'Raviolis frais maison 400 g' }
     await openWithFragment(
       page,
       fake,
       agentCode,
-      planOf([known('cereales', 'Céréales', [gone], { searchQuery: 'zzqxkw' })]),
+      planOf([known('gateaux', 'Gâteaux', [gone], { searchQuery: 'zzqxkw' })]),
     )
 
     // When
     await expect(
-      page.getByText('Résultats pour « Céréales » (rien trouvé pour « zzqxkw »)'),
+      page.getByText('Résultats pour « Gâteaux » (rien trouvé pour « zzqxkw »)'),
     ).toBeVisible()
 
     // Then : le libellé et ses formes (phase A, introuvable), la recherche mémorisée et sa forme, puis le nom, jamais le libellé une seconde fois
     const asked = searches(fake)
     expect(asked.slice(0, 1)).toEqual(['Raviolis frais maison 400 g'])
-    expect(asked.slice(-3)).toEqual(['zzqxkw', 'zzqxkws', 'Céréales'])
+    expect(asked.slice(-3)).toEqual(['zzqxkw', 'zzqxkws', 'Gâteaux'])
     expect(asked.filter((query) => query === 'Raviolis frais maison 400 g')).toHaveLength(1)
     expectPoliteAgent(fake)
     await page.getByRole('button', { name: 'Annuler l’envoi' }).click()
@@ -258,13 +265,13 @@ test.describe('un produit habituel devenu indisponible : la recherche du plan, p
   }) => {
     // Given
     const hostile = '<img src=x onerror="window.pwned=1"><b>gras</b>'
-    fake.setBehavior({ availability: 'real-out' })
+    fake.setBehavior({ refuseCart: [CAKES] })
     await openWithFragment(
       page,
       fake,
       agentCode,
       planOf([
-        known('cereale-coussin', 'Céréale coussin', [product(CEREALS, 2)], {
+        known('gateau-coussin', 'Gâteau coussin', [product(CAKES, 2)], {
           searchQuery: hostile,
           needed: GRAMS,
         }),

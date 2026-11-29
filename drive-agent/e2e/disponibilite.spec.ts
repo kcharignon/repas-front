@@ -117,12 +117,12 @@ test.describe('« Bientôt disponible » : le panier tranche', () => {
     })
   })
 
-  test('disponibilité trompeuse, nouveau produit : « Plus en stock » reste dit, « Choisir » reste actif, le produit se met au panier', async ({
+  test('disponibilité trompeuse, nouveau produit : la fiche en rupture n’est pas proposée, « rien de disponible » avec la recherche préremplie, aucune écriture (DRV-772)', async ({
     page,
     fake,
     agentCode,
   }) => {
-    // Given
+    // Given : la fiche dit stock nul et « Bientôt disponible » (le panier l'accepterait, comme le site mobile) : on ne la propose plus
     fake.setBehavior({ availability: 'misleading' })
     await openWithFragment(
       page,
@@ -132,22 +132,57 @@ test.describe('« Bientôt disponible » : le panier tranche', () => {
     )
 
     // When
-    const card = page.getByRole('listitem').filter({ hasText: 'Céréales fourrées' })
-    await expect(card).toContainText('Plus en stock.')
-    await expect(card.getByRole('button', { name: 'Choisir' })).toBeEnabled()
-    await expect(page.getByRole('button', { name: 'Indisponible' })).toHaveCount(0)
-    await card.getByRole('button', { name: 'Choisir' }).click()
-    await returnsToRepas(page, fake)
+    await expect(
+      page.getByText('Aucun produit trouvé pour « cereales ». Essaie un autre mot.'),
+    ).toBeVisible()
 
-    // Then : 900 g demandés, 450 g par produit : 2
-    expect(fake.cart()).toEqual({ [CEREALS]: 2 })
+    // Then : aucune fiche, la recherche préremplie, l'article peut être passé ; rien n'est écrit au panier
+    await expect(page.getByRole('listitem').filter({ hasText: 'Céréales fourrées' })).toHaveCount(0)
+    await expect(page.getByLabel('Chercher autre chose')).toHaveValue('cereales')
+    await page.getByRole('button', { name: 'Pas cette fois' }).click()
+    await returnsToRepas(page, fake)
+    expect(fake.cart()).toEqual({})
     expectPoliteAgent(fake)
     expect(await returnedResult(page, fake)).toMatchObject({
-      lines: [{ outcome: 'CHOSEN', product: { id: String(CEREALS) }, quantity: 2 }],
+      lines: [{ ingredientSlug: 'cereales', outcome: 'SKIPPED' }],
     })
   })
 
-  test('vraie rupture : une seule tentative, « Plus en stock. » sans nombre ; « Choisir » enregistre le choix, le passage continue, la fin dit pourquoi (DRV-644)', async ({
+  test('une recherche qui rend un produit en rupture et d’autres en stock : seuls les produits en stock sont proposés, le résultat n’a aucune clé de plus (DRV-772)', async ({
+    page,
+    fake,
+    agentCode,
+  }) => {
+    // Given : de la farine, dont la T45 (1000002) est en rupture au faux site
+    await openWithFragment(
+      page,
+      fake,
+      agentCode,
+      planOf([fresh('farine', 'Farine', { needed: GRAMS })]),
+    )
+
+    // When
+    await expect(page.getByText('Résultats pour « farine »', { exact: true })).toBeVisible()
+
+    // Then : la T45 n'est pas là, la T55 y est
+    await expect(page.getByRole('listitem').filter({ hasText: 'Farine de blé T45' })).toHaveCount(0)
+    await expect(page.getByText('Plus en stock')).toHaveCount(0)
+    await page
+      .getByRole('listitem')
+      .filter({ hasText: 'Farine de blé T55' })
+      .getByRole('button', { name: 'Choisir' })
+      .click()
+    await returnsToRepas(page, fake)
+    const result = await returnedResult(page, fake)
+    const chosen = (result as unknown as { lines: Record<string, unknown>[] }).lines[0] ?? {}
+    expect(chosen).toMatchObject({ ingredientSlug: 'farine', outcome: 'CHOSEN' })
+    expect(Object.keys(chosen).sort()).toEqual(
+      ['ingredientSlug', 'outcome', 'placement', 'product', 'quantity'].sort(),
+    )
+    expectPoliteAgent(fake)
+  })
+
+  test('vraie rupture, produit habituel : une seule tentative, puis le produit n’est plus proposé ; « Pas cette fois » passe l’article et le passage continue (DRV-772)', async ({
     page,
     fake,
     agentCode,
@@ -169,57 +204,23 @@ test.describe('« Bientôt disponible » : le panier tranche', () => {
 
     // When : la phase A tente une fois l'écriture, le panier la refuse
     await expect(page.getByText('Ces produits ne sont plus disponibles')).toBeVisible()
-    expect(fake.paced().map((call) => call.kind)).toEqual(['search', 'cart', 'search'])
+    // (le produit est tenté UNE fois ; les formes dérivées de « cereales » ne rendent que des ruptures, donc d'autres recherches suivent)
+    const kinds = fake.paced().map((call) => call.kind)
+    expect(kinds.slice(0, 2)).toEqual(['search', 'cart'])
+    expect(kinds.filter((kind) => kind === 'cart')).toHaveLength(1)
 
-    // And : la fiche dit seulement « Plus en stock. » (pas de nombre de produits à mettre au panier), « Choisir » reste actif
-    const card = page.getByRole('listitem').filter({ hasText: 'Céréales fourrées' })
-    await expect(card).toContainText('Plus en stock.')
-    await expect(card).not.toContainText('À mettre au panier')
-    await card.getByRole('button', { name: 'Choisir' }).click()
-
-    // Then : le passage continue (l'article suivant), sans bandeau ni demande de choisir autre chose
-    await expect(page.getByText('Il te faut : 900 g.')).toBeVisible()
-    await expect(page.locator('.head strong')).toHaveText('Sel')
-    await expect(page.getByText('Choisis-en un autre')).toHaveCount(0)
+    // Then : le produit habituel n'est pas dans la liste (rien de disponible), l'article se passe
+    await expect(page.getByText('Aucun produit trouvé pour « cereales »')).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: 'Céréales fourrées' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Pas cette fois' }).click()
-
-    // And : la fin le dit en une phrase, avec la raison ; le panier est vide
-    await expect(
-      page.getByText(
-        "« Céréales fourrées P'tit Fermier Chocolat noisette » est enregistré, mais pas dans ton panier. Leclerc indique « Bientôt disponible » : tu ne peux pas le commander pour l’instant.",
-      ),
-    ).toBeVisible()
-    expect(fake.cart()).toEqual({})
-    await page.getByRole('button', { name: 'Revenir à ma liste dans Repas' }).click()
+    await expect(page.locator('.head strong')).toHaveText('Sel')
+    await page.getByRole('button', { name: 'Pas cette fois' }).click()
     await returnsToRepas(page, fake)
 
-    // And : le résultat est une ligne CHOSEN ordinaire, avec le produit à mémoriser et `notInCart: true` (DRV-746 : rien n'est au panier)
+    // And : le panier est vide, aucune ligne n'est enregistrée comme choisie
+    expect(fake.cart()).toEqual({})
     const result = await returnedResult(page, fake)
-    expect(result).toMatchObject({
-      lines: [
-        {
-          ingredientSlug: 'cereales',
-          outcome: 'CHOSEN',
-          placement: 'PRIMARY',
-          quantity: 2,
-          product: { id: String(CEREALS) },
-          notInCart: true,
-        },
-        { ingredientSlug: 'sel', outcome: 'SKIPPED' },
-      ],
-    })
-    const chosen = (result as unknown as { lines: Record<string, unknown>[] }).lines[0] ?? {}
-    expect(Object.keys(chosen).sort()).toEqual(
-      [
-        'ingredientSlug',
-        'notInCart',
-        'outcome',
-        'placement',
-        'product',
-        'quantity',
-        'unavailableIds',
-      ].sort(),
-    )
+    expect(JSON.stringify(result)).not.toContain('CHOSEN')
     expectPoliteAgent(fake)
   })
 

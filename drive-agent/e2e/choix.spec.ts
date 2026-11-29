@@ -429,7 +429,7 @@ test('montre la photo des produits qui en ont une, et laisse les autres en texte
   fake,
   agentCode,
 }) => {
-  // Given : de la farine (1000001 et 1000002 ont une photo, 1000003 l'adresse d'un autre hôte, 1000004 une photo en 404, 1000005 rien)
+  // Given : de la farine (1000001 a une photo, 1000002 est en rupture donc absente, 1000003 l'adresse d'un autre hôte, 1000004 une photo en 404, 1000005 rien)
   const requested = await servePhotos(page)
   await openWithFragment(
     page,
@@ -442,8 +442,9 @@ test('montre la photo des produits qui en ont une, et laisse les autres en texte
   await expect(page.getByText('Il te faut : 1 kg.')).toBeVisible()
   const card = (name: string) => page.getByRole('listitem').filter({ hasText: name })
 
-  // Then : deux photos chargées, à gauche du libellé (texte alternatif = libellé), les trois autres fiches sont en texte, sans image cassée
-  for (const name of ['Farine de blé T55', 'Farine de blé T45']) {
+  // Then : une photo chargée, à gauche du libellé (texte alternatif = libellé), les trois autres fiches sont en texte, sans image cassée ; la farine en rupture n'est pas proposée (DRV-772)
+  await expect(card('Farine de blé T45')).toHaveCount(0)
+  for (const name of ['Farine de blé T55']) {
     const image = card(name).locator('img')
     await expect(image).toHaveCount(1)
     await expect
@@ -477,12 +478,12 @@ test('montre la photo des produits qui en ont une, et laisse les autres en texte
 
 // —— Tous les résultats de la recherche, en défilant (DRV-643) ————————————————————————————————————————————————————————————————
 
-test('une recherche de 45 produits : huit fiches d’abord, la suite en défilant, une seule requête au site, jusqu’à la dernière fiche', async ({
+test('une recherche de 43 produits en stock : huit fiches d’abord, la suite en défilant, une seule requête au site, jusqu’à la dernière fiche', async ({
   page,
   fake,
   agentCode,
 }) => {
-  // Given : du biscuit, que le faux site trouve en 45 produits (1000035 à 1000079)
+  // Given : du biscuit, que le faux site trouve en 45 produits (1000035 à 1000079), dont deux en rupture (1000040, 1000075) qui ne sont pas proposés (DRV-772)
   const requested = await servePhotos(page)
   await openWithFragment(
     page,
@@ -501,6 +502,7 @@ test('une recherche de 45 produits : huit fiches d’abord, la suite en défilan
   await expect(cards).toHaveCount(8)
   await expect(cards.first()).toContainText('série 01')
   await expect(page.getByText('série 45')).toHaveCount(0)
+  await expect(page.getByText('série 06')).toHaveCount(0)
   expect(requested.length).toBeLessThanOrEqual(8)
 
   // When : la personne fait défiler jusqu'au bout
@@ -514,10 +516,11 @@ test('une recherche de 45 produits : huit fiches d’abord, la suite en défilan
       },
       { timeout: 20_000, intervals: [100, 200] },
     )
-    .toBe(45)
+    .toBe(43)
 
-  // Then : les 45 produits, dans l'ordre, la dernière fiche et « Annuler l'envoi » sous elle ; une seule recherche, aucune requête de plus
-  await expect(cards).toHaveCount(45)
+  // Then : les 43 produits en stock, dans l'ordre, la dernière fiche et « Annuler l'envoi » sous elle ; une seule recherche, aucune requête de plus
+  await expect(cards).toHaveCount(43)
+  await expect(page.getByText('série 41')).toHaveCount(0)
   await expect(cards.last()).toContainText('série 45')
   await page.locator('.scroll').evaluate((element) => {
     element.scrollTop = element.scrollHeight
