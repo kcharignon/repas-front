@@ -58,7 +58,7 @@ const searches = (fakeAuchan: FakeAuchan) =>
   fakeAuchan.paced().filter((request) => request.kind === 'search')
 
 test.describe('phase B : la liste des produits que la recherche a trouvés', () => {
-  test('montre les produits de la page de résultats (une seule requête de recherche), disponibles ou non, sans rien choisir ni écrire', async ({
+  test('montre les produits en stock de la page de résultats (une seule requête de recherche), sans rien choisir ni écrire ; celui que le site dit indisponible n’est pas proposé (DRV-772)', async ({
     page,
     fakeAuchan,
     agentCode,
@@ -72,16 +72,15 @@ test.describe('phase B : la liste des produits que la recherche a trouvés', () 
     const blé = page.getByRole('listitem').filter({ hasText: 'Farine de blé T55 de test' })
     await expect(blé).toBeVisible()
 
-    // Then : les quatre produits de la page (et non les douze balises de produit), chacun avec son prix lu
-    await expect(page.getByRole('listitem').filter({ hasText: 'Farine' })).toHaveCount(4)
+    // Then : les trois produits en stock de la page (et non les douze balises de produit), chacun avec son prix lu
+    await expect(page.getByRole('listitem').filter({ hasText: 'Farine' })).toHaveCount(3)
     await expect(blé).toContainText('0,91')
     await expect(page.getByRole('listitem').filter({ hasText: 'Farine complète' })).toContainText(
       '1,29',
     )
-    // Le produit indisponible est dit « Plus en stock », celui qui n'a pas de prix est quand même proposé
-    await expect(page.getByRole('listitem').filter({ hasText: 'Farine de seigle' })).toContainText(
-      'Plus en stock',
-    )
+    // Le produit indisponible n'est pas proposé (DRV-772), celui qui n'a pas de prix l'est quand même
+    await expect(page.getByRole('listitem').filter({ hasText: 'Farine de seigle' })).toHaveCount(0)
+    await expect(page.getByText('Plus en stock')).toHaveCount(0)
     await expect(page.getByRole('listitem').filter({ hasText: 'Farine de maïs' })).toBeVisible()
     // Une seule recherche, les bons en-têtes, aucune écriture, aucun choix de l'agent, la cadence respectée
     expect(searches(fakeAuchan).map((request) => request.detail)).toEqual(['farine'])
@@ -115,11 +114,11 @@ test.describe('phase B : la liste des produits que la recherche a trouvés', () 
     const app = await open(page, fakeAuchan, agentCode)
     app.answerHello(plan([fresh('rayon', 'Rayon')]))
 
-    // Then : les quatre produits de la page de rayon sont listés, une seule recherche, rien d'écrit
+    // Then : les trois produits en stock de la page de rayon sont listés (le quatrième est indisponible), une seule recherche, rien d'écrit
     const blé = page.getByRole('listitem').filter({ hasText: 'Farine de blé T55 de test' })
     await expect(blé).toBeVisible()
     await expect(blé).toContainText('0,91')
-    await expect(page.getByRole('listitem').filter({ hasText: 'Farine' })).toHaveCount(4)
+    await expect(page.getByRole('listitem').filter({ hasText: 'Farine' })).toHaveCount(3)
     expect(searches(fakeAuchan).map((request) => request.detail)).toEqual(['rayon'])
     expect(fakeAuchan.writes()).toEqual([])
     expect(fakeAuchan.violations()).toEqual([])
