@@ -267,7 +267,7 @@ function itemOf(
     // De quoi trier la liste (DRV-743) : les valeurs que la fiche montre déjà, rien de plus lu.
     price: candidate.price,
     perMeasure: candidate.pricePerMeasure,
-    state: refused.has(candidate.id) ? 'refused' : 'ok',
+    state: refused.has(candidate.id) ? 'refused' : saysOutOfStock(candidate) ? 'out' : 'ok',
     aisle: catalogId(key === 'family' ? candidate.family : candidate.aisle),
   }
 }
@@ -333,18 +333,25 @@ export function aisleRowOf(
 }
 
 /**
- * Ce que le site dit disponible (DRV-772) : un produit en rupture (stock nul ou « Bientôt disponible ») n'est jamais proposé dans le choix, puisque le panier
- * le refuserait. Le filtre est posé À LA SOURCE de la liste : avant le plafond, le tri, les filtres et les comptes de la rangée des rayons, et une réponse
- * qui ne contient que des ruptures vaut « aucun produit » (les formes dérivées de la recherche sont alors essayées). Seul le produit habituel (phase A) est
- * tenté au panier malgré son étiquette (DRV-635 point 8).
+ * Ce qui est proposé dans le choix (DRV-772) : chez une enseigne dont l'étiquette de stock est une MESURE (`RetailerAdapter.stockIsMeasured` : Leclerc, par
+ * `iQteDisponible` et « Bientôt disponible » du site mobile), un produit que le site dit en rupture (`saysOutOfStock`) n'est jamais proposé, puisque le panier
+ * le refuserait. Le filtre est posé À LA SOURCE de la liste : avant le plafond, le tri, le filtre par rayon et les comptes de la rangée, et une réponse qui ne
+ * contient que des ruptures vaut « aucun produit » (les formes dérivées de la recherche sont alors essayées). Chez une enseigne dont l'étiquette est une
+ * devinette prudente (un produit « pas clairement disponible » reçoit `stock: 0`), rien n'est retiré : le produit reste proposé (« Plus en stock. »,
+ * choisissable) et le panier tranche (DRV-635). Dans les deux cas le produit habituel (phase A) est tenté UNE fois au panier (DRV-635 point 8).
  */
-const inStock = (candidates: readonly Candidate[]): Candidate[] =>
-  candidates.filter((candidate) => !saysOutOfStock(candidate))
+const proposed = (
+  adapter: Pick<RetailerAdapter, 'stockIsMeasured'>,
+  candidates: Candidate[],
+): Candidate[] =>
+  adapter.stockIsMeasured === true
+    ? candidates.filter((candidate) => !saysOutOfStock(candidate))
+    : candidates
 
-/** La recherche de l'adaptateur, réduite aux produits que le site dit disponibles (`inStock`). */
-const availableOnly = (adapter: Pick<RetailerAdapter, 'searchProducts'>) => ({
+/** La recherche de l'adaptateur, réduite à ce qui est proposé (`proposed`). */
+const proposedOnly = (adapter: Pick<RetailerAdapter, 'searchProducts' | 'stockIsMeasured'>) => ({
   searchProducts: async (query: string): Promise<Candidate[]> =>
-    inStock(await adapter.searchProducts(query)),
+    proposed(adapter, await adapter.searchProducts(query)),
 })
 
 /**
@@ -365,7 +372,7 @@ async function load(
   search.query = query
   search.asked = null
   try {
-    const available = availableOnly(adapter)
+    const available = proposedOnly(adapter)
     const found =
       then !== null
         ? await searchInOrder(available, query, then)
@@ -538,7 +545,7 @@ async function settleLine(
                   const { candidates, coherent } = await adapter.searchFiltered(search.query, key)
                   // Un résultat qui n'est pas celui de CE rayon (0.38.0) : « Tous », la rangée des familles pour le passage, une phrase sobre.
                   if (!coherent) return { ...fallback(), notice: S.picker.aisleUnexpected }
-                  const kept = inStock(candidates).slice(0, MAX_CANDIDATES)
+                  const kept = proposed(adapter, candidates).slice(0, MAX_CANDIDATES)
                   search.siteCache.set(key, kept)
                   return { items: itemsOf(kept) }
                 } catch (error) {
@@ -601,8 +608,9 @@ async function settleLine(
 
       const id = answer.value.id
       const candidate = findCandidate(id)
-      // Défense en profondeur : la liste ne propose ni les produits écartés ni ceux que le site dit en rupture (DRV-772), un message ne doit pas pouvoir les
-      // imposer. Ces derniers ne sont dans aucune liste gardée (`findCandidate` ne les trouve pas) : ils sont refusés comme un produit inconnu, sans écriture.
+      // Défense en profondeur : la liste ne propose pas les produits écartés, un message ne doit pas pouvoir les imposer ; chez une enseigne à étiquette de stock
+      // mesurée (DRV-772), ceux qu'elle dit en rupture ne sont dans aucune liste gardée (`findCandidate` ne les trouve pas) : ils sont refusés comme un produit
+      // inconnu, sans écriture. Chez une autre, un produit « Plus en stock » se choisit : le panier tranche (DRV-635).
       if (!candidate || refused.has(id)) {
         search.notice = S.picker.cartRefused(
           ui.retailer,
@@ -678,8 +686,12 @@ async function settleLine(
           },
           {
             unreached: {
-              // La fiche disait ce produit disponible (DRV-772) : le panier dit une rupture (stock nul lu dans sa réponse) ou refuse sans motif.
-              reason: facts?.stock === 0 ? 'OUT_OF_STOCK' : 'CART_REFUSED',
+              // « Bientôt disponible » se dit avec les mots de Leclerc (l'application officielle n'a pas non plus de bouton d'ajout) ; un stock nul, la rupture.
+              reason: candidate.comingSoon
+                ? 'COMING_SOON'
+                : candidate.stock === 0 || facts?.stock === 0
+                  ? 'OUT_OF_STOCK'
+                  : 'CART_REFUSED',
               label: cut(cleanText(candidate.label) || S.picker.noLabel(candidate.id)),
               stock: readCount(facts?.stock),
               availability: readCount(facts?.availability),
@@ -702,7 +714,12 @@ async function settleLine(
           }),
           ...rejected(),
         },
-        settled.note ? { cart: settled.note } : undefined,
+        settled.note || saysOutOfStock(candidate)
+          ? {
+              ...(settled.note && { cart: settled.note }),
+              ...(saysOutOfStock(candidate) && { accepted: true }),
+            }
+          : undefined,
       )
       return 'done'
     }

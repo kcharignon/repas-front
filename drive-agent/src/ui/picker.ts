@@ -35,10 +35,10 @@ export interface PickerItem {
   /** « 800 g demandés, 500 g par produit : 2 », ou « contenu inconnu ». */
   explain: string
   /**
-   * `refused` : l'utilisateur ne veut jamais ce produit, il ne se choisit pas. Un produit que le site dit en rupture n'a plus d'état : il n'est jamais
-   * proposé (DRV-772).
+   * `out` : le site dit « Plus en stock » ou « Bientôt disponible » (DRV-635) : une étiquette que le panier peut démentir, le produit se choisit quand même ;
+   * `refused` : l'utilisateur ne veut jamais ce produit, il ne se choisit pas.
    */
-  state: 'ok' | 'refused'
+  state: 'ok' | 'out' | 'refused'
   /** Le rayon du site du produit (DRV-647), pour le filtre ; `null` ou absent : le produit n'apparaît que sous « Tous ». */
   aisle?: number | null
   /** Le prix, en centimes (DRV-743), pour le tri « Prix » ; `null` ou absent : le produit passe en dernier. */
@@ -153,9 +153,14 @@ function row(
   retailer: PhotoRetailer,
 ): HTMLElement {
   const nameId = `produit-${index}`
-  // Seul un produit écarté par l'utilisateur est grisé (DRV-772 : un produit en rupture n'est plus dans la liste).
+  // Un produit « Plus en stock » reste à choisir : le panier tranche (DRV-635). Seul un produit écarté par l'utilisateur est grisé.
   const off = item.state === 'refused'
-  const hint = off ? S.picker.refusedHint : item.explain
+  const hint = {
+    ok: item.explain,
+    // Un produit absent : le nombre à mettre au panier n'a pas de sens, la fiche dit seulement qu'il n'est plus en stock (DRV-644).
+    out: S.picker.outHint,
+    refused: S.picker.refusedHint,
+  }[item.state]
   // Deux gestes par fiche (0.41.0, une intention = un clic) : « Choisir » retient le produit, « Pas mon habituel » le prend cette fois seulement.
   // Le nom accessible commence par le texte visible et nomme le produit (« Choisir : Farine de blé 1 kg »), sans dépendre de la fiche voisine.
   const buttons = off

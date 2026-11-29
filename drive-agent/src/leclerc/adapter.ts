@@ -235,6 +235,12 @@ export interface RetailerAdapter {
    * entrée, la dernière, session connectée (voir `Flow.enterStore`). Absente : une seule entrée par envoi et par onglet, comme avant.
    */
   readonly entersAfterLogin?: boolean
+  /**
+   * FACULTATIVE (DRV-772) : présente (et vraie) chez une enseigne dont l'étiquette de stock d'un produit (`stock` nul, « Bientôt disponible » : `saysOutOfStock`) est
+   * une MESURE du site, qui décide aussi du panier. Le choix ne propose alors plus un produit en rupture. Absente : l'étiquette peut n'être qu'une devinette prudente
+   * (un produit « pas clairement disponible » reçoit `stock: 0`, jamais vu indisponible sur le vrai site) et le produit reste proposé, le panier tranchant.
+   */
+  readonly stockIsMeasured?: boolean
   /** Les produits que le site propose pour cette recherche, dans l'ordre de la page. */
   searchProducts(query: string): Promise<Candidate[]>
   /** Fixe la quantité du produit au panier (absolue : `0` le retire) et vérifie la réponse du site. */
@@ -434,6 +440,8 @@ const LOGIN_PATH = /connexion|identif|login|authent/i
 export class LeclercAdapter implements RetailerAdapter {
   /** Leclerc : l'accueil peut montrer le bouton avant la connexion (le toucher mène alors à la connexion) et de nouveau après : l'entrée se refait une fois (DRV-748). */
   readonly entersAfterLogin = true
+  /** Leclerc : `iQteDisponible` et « Bientôt disponible » sont lus sur le site mobile, celui qui remplit le panier (DRV-754) : une rupture dite n'est plus proposée (DRV-772). */
+  readonly stockIsMeasured = true
   private readonly deps: LeclercDeps
   private readonly pacer: Pacer
   private lastQuery = ''

@@ -188,6 +188,19 @@ describe('avec un observateur de défilement', () => {
     expect(zone.querySelector('[data-off]')?.textContent).toBe('Ne plus proposer')
   })
 
+  it('un produit « Plus en stock » dans un lot suivant reste à choisir (DRV-635)', () => {
+    const { reach } = fakeObserver()
+    const items = many(20)
+    items[12] = item(13, { state: 'out' })
+    const { zone } = mount(items)
+
+    reach()
+
+    const row = rowsOf(zone)[12]
+    expect(row?.textContent).toContain('Plus en stock.')
+    expect(row?.querySelector<HTMLButtonElement>('button')?.disabled).toBe(false)
+  })
+
   it('« dispose » cesse d’observer', () => {
     const { observers } = fakeObserver()
     const { picker } = mount(many(30))

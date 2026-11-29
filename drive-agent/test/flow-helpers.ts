@@ -238,6 +238,8 @@ export function fakeAdapter(
     guideTarget?: RetailerAdapter['guideTarget']
     /** L'enseigne refait l'entrée après la connexion (DRV-748, par défaut oui, comme Leclerc). */
     entersAfterLogin?: boolean
+    /** L'étiquette de stock de l'enseigne est une mesure (DRV-772, Leclerc) : le choix ne propose pas les produits en rupture. Par défaut non, comme Auchan. */
+    stockIsMeasured?: boolean
     /** Appelé quand l'agent suit le lien ; peut ne jamais rendre la main (la page a quitté le script). */
     onFollow?: () => void | Promise<void>
     /** Le libellé de chaque rayon (DRV-647) ; un rayon absent n'a pas de libellé lisible. */
@@ -264,6 +266,7 @@ export function fakeAdapter(
   let peak = 0
   const adapter: RetailerAdapter = {
     entersAfterLogin: options.entersAfterLogin ?? true,
+    ...(options.stockIsMeasured && { stockIsMeasured: true }),
     ...(options.storeChosen && { storeChosenOnPage: options.storeChosen }),
     ...(options.guideTarget && { guideTarget: options.guideTarget }),
     readStore:
