@@ -53,7 +53,7 @@
     "vue-router": "^5.5.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@tsconfig/node24": "^24.0.6",
     "@types/jsdom": "^30.0.0",
